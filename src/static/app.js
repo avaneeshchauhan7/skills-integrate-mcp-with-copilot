@@ -3,6 +3,42 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const loginForm = document.getElementById("login-form");
+  const loginMessageDiv = document.getElementById("login-message");
+  const userInfo = document.getElementById("user-info");
+  const userRole = document.getElementById("user-role");
+  const logoutBtn = document.getElementById("logout-btn");
+  const loginContainer = document.getElementById("login-container");
+  const activitiesContainer = document.getElementById("activities-container");
+  const signupContainer = document.getElementById("signup-container");
+
+  let token = localStorage.getItem("token");
+  let role = localStorage.getItem("role");
+
+  // Function to check auth and show appropriate UI
+  function checkAuth() {
+    if (token && role) {
+      showLoggedIn();
+    } else {
+      showLogin();
+    }
+  }
+
+  function showLogin() {
+    loginContainer.classList.remove("hidden");
+    activitiesContainer.classList.add("hidden");
+    signupContainer.classList.add("hidden");
+    userInfo.classList.add("hidden");
+  }
+
+  function showLoggedIn() {
+    loginContainer.classList.add("hidden");
+    activitiesContainer.classList.remove("hidden");
+    signupContainer.classList.remove("hidden");
+    userInfo.classList.remove("hidden");
+    userRole.textContent = `Logged in as ${role}`;
+    fetchActivities();
+  }
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -21,7 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const spotsLeft =
           details.max_participants - details.participants.length;
 
-        // Create participants HTML with delete icons instead of bullet points
+        // Create participants HTML with delete icons for teachers
         const participantsHTML =
           details.participants.length > 0
             ? `<div class="participants-section">
@@ -30,7 +66,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span>${
+                        role === "teacher"
+                          ? `<button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button>`
+                          : ""
+                      }</li>`
                   )
                   .join("")}
               </ul>
@@ -80,6 +120,9 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/unregister?email=${encodeURIComponent(email)}`,
         {
           method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
       );
 
@@ -110,7 +153,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Handle form submission
+  // Handle signup form submission
   signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -124,6 +167,9 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/signup?email=${encodeURIComponent(email)}`,
         {
           method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
       );
 
@@ -155,6 +201,58 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Handle login form submission
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    try {
+      const response = await fetch("/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          username,
+          password,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        token = result.token;
+        role = result.role;
+        localStorage.setItem("token", token);
+        localStorage.setItem("role", role);
+        loginMessageDiv.className = "success";
+        loginMessageDiv.textContent = "Login successful!";
+        showLoggedIn();
+      } else {
+        loginMessageDiv.textContent = result.detail || "Login failed";
+        loginMessageDiv.className = "error";
+      }
+
+      loginMessageDiv.classList.remove("hidden");
+    } catch (error) {
+      loginMessageDiv.textContent = "Login failed. Please try again.";
+      loginMessageDiv.className = "error";
+      loginMessageDiv.classList.remove("hidden");
+      console.error("Error logging in:", error);
+    }
+  });
+
+  // Handle logout
+  logoutBtn.addEventListener("click", () => {
+    token = null;
+    role = null;
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    showLogin();
+  });
+
   // Initialize app
-  fetchActivities();
+  checkAuth();
 });
